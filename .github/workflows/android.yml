@@ -19,7 +19,7 @@ jobs:
       - uses: nttld/setup-ndk@v1
         id: ndk
         with:
-          ndk-version: r21c
+          ndk-version: r21e
 
       - name: Install libraries
         run: |
@@ -117,6 +117,48 @@ jobs:
           grep -rl "#if desktop" source --include=*.hx | xargs -r sed -i 's/#if desktop/#if (desktop || mobile)/g'
 
           sed -i 's/Hash<TexturePackerAtlasFrame>/haxe.DynamicAccess<TexturePackerAtlasFrame>/' source/flixel/graphics/frames/FlxAtlasFrames.hx
+
+          cat > source/utils/AndroidStorage.hx <<'EOF'
+          package utils;
+
+          import sys.FileSystem;
+          import sys.io.File;
+
+          class AndroidStorage
+          {
+          	public static var directory:String = "";
+
+          	public static function init():Void
+          	{
+          		#if android
+          		var base:String = "/storage/emulated/0/Android/media/com.yirius.magic";
+          		try
+          		{
+          			if (!FileSystem.exists(base + "/mods")) FileSystem.createDirectory(base + "/mods");
+          			if (!FileSystem.exists(base + "/mods/put_mods_here.txt")) File.saveContent(base + "/mods/put_mods_here.txt", "Put each mod folder inside this folder.");
+          			Sys.setCwd(base);
+          			directory = base;
+          		}
+          		catch (e:Dynamic)
+          		{
+          			trace("Could not use external storage: " + e);
+          		}
+          		#end
+          	}
+          }
+          EOF
+
+          sed -i '0,/^\(\s*\)super();/s//\1super();\n\1#if android utils.AndroidStorage.init(); #end/' source/Main.hx
+
+          sed -i "s/Paths.image('LOGO')/Paths.image('logo')/" source/states/TitleState.hx
+
+          sed -i 's|</project>|\t<haxedef name="HXCPP_CATCH_SEGV" />\n\t<haxedef name="HXCPP_STACK_TRACE" />\n\t<haxedef name="HXCPP_STACK_LINE" />\n</project>|' Project.xml
+
+          perl -0pi -e 's/if \(!FileSystem\.exists\("\.\/crash\/"\)\)\s*FileSystem\.createDirectory\("\.\/crash\/"\);\s*File\.saveContent\(path, errMsg \+ "\\n"\);/try { if (!FileSystem.exists(".\/crash\/")) FileSystem.createDirectory(".\/crash\/"); File.saveContent(path, errMsg + "\\n"); } catch (ex:Dynamic) {}/' source/Main.hx
+          sed -i 's/^\(\s*\)Application\.current\.window\.alert(errMsg, "Error!");/\1try { Application.current.window.alert(errMsg, "Error!"); } catch (ex:Dynamic) {}/' source/Main.hx
+
+      - name: Extra fixes (android_extra.sh, if present)
+        run: if [ -f android_extra.sh ]; then bash android_extra.sh; fi
 
       - name: Configure Android
         run: |
