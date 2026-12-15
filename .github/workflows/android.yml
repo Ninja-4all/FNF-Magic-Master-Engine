@@ -26,8 +26,8 @@ jobs:
           haxelib setup ~/haxelib
           haxelib install lime 8.0.0
           haxelib install openfl 9.2.0
-          haxelib install flixel 5.2.2
-          haxelib install flixel-addons 3.0.2
+          haxelib install flixel 5.6.1
+          haxelib install flixel-addons 3.2.2
           haxelib install flixel-ui 2.5.0
           haxelib install hscript 2.5.0
           haxelib install newgrounds 1.1.5
