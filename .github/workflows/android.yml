@@ -1,0 +1,55 @@
+name: Android Build
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: krdlab/setup-haxe@v1
+        with:
+          haxe-version: 4.2.5
+
+      - uses: actions/setup-java@v3
+        with:
+          distribution: temurin
+          java-version: 11
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r15c
+
+      - name: Install libraries
+        run: |
+          haxelib setup ~/haxelib
+          haxelib install lime 8.0.0
+          haxelib install openfl 9.2.0
+          haxelib install flixel 5.2.2
+          haxelib install flixel-addons 3.0.2
+          haxelib install flixel-ui 2.5.0
+          haxelib install hscript 2.5.0
+          haxelib install newgrounds 1.1.5
+          haxelib install haxeui-core
+          haxelib install haxeui-flixel
+          haxelib install hxCodec 2.5.1
+          haxelib install hxcpp
+          haxelib list
+
+      - name: Configure Android
+        run: |
+          haxelib run lime setup -alias -y
+          haxelib run lime config ANDROID_SDK $ANDROID_HOME
+          haxelib run lime config ANDROID_NDK_ROOT ${{ steps.ndk.outputs.ndk-path }}
+          haxelib run lime config JAVA_HOME $JAVA_HOME
+          haxelib run lime config ANDROID_SETUP true
+
+      - name: Build
+        run: haxelib run lime build android -final
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-build
+          path: export/release/android/bin/app/build/outputs/apk/
