@@ -29,13 +29,30 @@ jobs:
           haxelib install flixel 5.6.1
           haxelib install flixel-addons 3.2.2
           haxelib install flixel-ui 2.5.0
-          haxelib git hscript https://github.com/HaxeFoundation/hscript
           haxelib install newgrounds 1.1.5
           haxelib install haxeui-core
           haxelib install haxeui-flixel
           haxelib install hxCodec 2.5.1
           haxelib install hxcpp
           haxelib list
+
+      - name: Pick an hscript that has scriptObject
+        run: |
+          has() { grep -rq "scriptObject" "$(haxelib libpath hscript | head -1)" 2>/dev/null; }
+          found=0
+          for v in 2.6.0 2.5.1 2.5.0 2.4.0 2.3.0; do
+            if haxelib install hscript $v --always >/dev/null 2>&1 && haxelib set hscript $v >/dev/null 2>&1 && has; then echo "hscript $v has scriptObject"; found=1; break; fi
+          done
+          if [ $found = 0 ]; then
+            for repo in HaxeFoundation/hscript FNF-CNE-Devs/hscript-improved FunkinCrew/hscript crowplexus/hscript-iris; do
+              if haxelib git hscript https://github.com/$repo >/dev/null 2>&1 && has; then echo "$repo has scriptObject"; found=1; break; fi
+            done
+          fi
+          if [ $found = 0 ]; then
+            echo "No hscript with scriptObject found: patching Script.hx instead"
+            sed -i 's/return interp\.scriptObject;/return __parentObj;/; s/return interp\.scriptObject = _parent;/return __parentObj = _parent;/; s/^    public var source:String = "";/    public var source:String = "";\n    var __parentObj:Dynamic;/' source/objects/scripts/Script.hx
+          fi
+          haxelib list | grep hscript || true
 
       - name: Patch source for Android
         run: |
