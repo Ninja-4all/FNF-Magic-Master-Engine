@@ -20,7 +20,7 @@ import haxe.io.Path;
 import flixel.FlxG;
 import openfl.Lib;
 
-#if desktop
+#if (desktop || mobile)
 import sys.FileSystem;
 import sys.io.Process;
 import sys.io.File;
