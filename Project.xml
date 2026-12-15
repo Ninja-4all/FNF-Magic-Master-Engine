@@ -75,10 +75,6 @@
 		NOT USING A DIRECT THING TO THE ASSET!!!
 	-->
 	<assets path="assets/fonts" embed='true'/>
-
-	<!-- _______________________________ Flags ______________________________ -->
-	<haxeflag name="-w" value="-WAll" />
-	
 	<!-- _______________________________ Libraries ______________________________ -->
 
 	<haxelib name="flixel" />
