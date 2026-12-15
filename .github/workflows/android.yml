@@ -29,13 +29,77 @@ jobs:
           haxelib install flixel 5.6.1
           haxelib install flixel-addons 3.2.2
           haxelib install flixel-ui 2.5.0
-          haxelib install hscript 2.5.0
+          haxelib git hscript https://github.com/HaxeFoundation/hscript
           haxelib install newgrounds 1.1.5
           haxelib install haxeui-core
           haxelib install haxeui-flixel
           haxelib install hxCodec 2.5.1
           haxelib install hxcpp
           haxelib list
+
+      - name: Patch source for Android
+        run: |
+          set -e
+          sed -i 's|<haxelib name="newgrounds"/>|<haxelib name="newgrounds" unless="android"/>|' Project.xml
+
+          cat > source/NGio.hx <<'EOF'
+          package;
+
+          import flixel.util.FlxSignal;
+
+          class NGio
+          {
+          	public static var isLoggedIn:Bool = false;
+          	public static var scoreboardsLoaded:Bool = false;
+          	public static var scoreboardArray:Array<Dynamic> = [];
+          	public static var ngDataLoaded(default, null):FlxSignal = new FlxSignal();
+          	public static var ngScoresLoaded(default, null):FlxSignal = new FlxSignal();
+          	public static var GAME_VER:String = "";
+          	public static var GAME_VER_NUMS:String = "";
+          	public static var gotOnlineVer:Bool = false;
+
+          	public static function noLogin(api:String):Void {}
+          	public function new(api:String, encKey:String, ?sessionId:String) {}
+          	public static function postScore(score:Int = 0, song:String):Void {}
+          	public static function logEvent(event:String):Void {}
+          	public static function unlockMedal(id:Int):Void {}
+          }
+          EOF
+
+          cat > source/APIStuff.hx <<'EOF'
+          package;
+
+          class APIStuff
+          {
+          	public static var API:String = "";
+          	public static var EncKey:String = "";
+          }
+          EOF
+
+          grep -rl "import io.newgrounds.NG;" source --include=*.hx | xargs -r sed -i '/^import io\.newgrounds\.NG;/d'
+
+          git mv source/substates/ResultSubstate.hx source/substates/ResultSubState.hx || mv source/substates/ResultSubstate.hx source/substates/ResultSubState.hx
+
+          rm -f source/lime/_internal/backend/native/NativeWindow.hx
+          sed -i -E 's/^(\s*)Windows\.(resetBorderColor|resetIcon)\(\);/\1#if windows Windows.\2(); #end/' source/utils/Magic.hx
+
+          cat > source/utils/Discord.hx <<'EOF'
+          package utils;
+
+          class Discord
+          {
+          	public function new():Void {}
+          	public static function init():Void {}
+          	public static function shutdown():Void {}
+          	public static function change(details:String, state:Null<String>, ?small_image:String, ?has_start:Bool, ?end_time:Float):Void {}
+          }
+          EOF
+
+          grep -rl "^#if windows" source --include=*.hx | xargs -r perl -0pi -e 's/#if windows\n(import sys\.)/#if sys\n$1/g'
+          grep -rl "#if (desktop && sys)" source --include=*.hx | xargs -r sed -i 's/#if (desktop && sys)/#if sys/g'
+          grep -rl "#if desktop" source --include=*.hx | xargs -r sed -i 's/#if desktop/#if (desktop || mobile)/g'
+
+          sed -i 's/Hash<TexturePackerAtlasFrame>/haxe.DynamicAccess<TexturePackerAtlasFrame>/' source/flixel/graphics/frames/FlxAtlasFrames.hx
 
       - name: Configure Android
         run: |
