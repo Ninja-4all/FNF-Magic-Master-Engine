@@ -24,7 +24,7 @@ jobs:
       - name: Install libraries
         run: |
           haxelib setup ~/haxelib
-          haxelib install lime 8.0.0
+          haxelib install lime 8.0.2
           haxelib install openfl 9.2.0
           haxelib install flixel 5.6.1
           haxelib install flixel-addons 3.2.2
