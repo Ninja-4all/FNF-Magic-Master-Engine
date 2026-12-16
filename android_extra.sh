@@ -142,3 +142,14 @@ EOF
 sed -i 's/this\.program = parser\.parseString(script);/this.program = parser.parseString(objects.scripts.ScriptInterp.processImports(interp, script));/' source/objects/scripts/Script.hx
 sed -i 's/return __parentObj;/return interp.scriptObject;/; s/return __parentObj = _parent;/return interp.scriptObject = _parent;/' source/objects/scripts/Script.hx
 sed -i 's/new hscript\.Interp()/new objects.scripts.ScriptInterp()/' source/objects/scripts/Script.hx
+sed -i 's/^\t\tgenerateSong();/\t\ttry { generateSong(); } catch (e:Dynamic) { trace("[gen] EXCEPTION: " + e + " " + haxe.CallStack.toString(haxe.CallStack.exceptionStack())); throw e; }/' source/states/PlayState.hx
+sed -i 's|^\t\t//Loading Instrumental|\t\ttrace("[gen] instrumental");\n&|' source/states/PlayState.hx
+sed -i 's|^\t\tsong_Length = inst.length;|&\n\t\ttrace("[gen] inst ok, length " + song_Length);|' source/states/PlayState.hx
+sed -i 's|^\t\t//Loading Voices|\t\ttrace("[gen] voices");\n&|' source/states/PlayState.hx
+sed -i 's|^\t\t//Loading Strumlines|\t\ttrace("[gen] strumlines");\n&|' source/states/PlayState.hx
+sed -i 's|^\t\t\tnew_strum.load(song.strums\[i\]);|\t\t\ttrace("[gen] strum " + i);\n&|' source/states/PlayState.hx
+sed -i 's|^\t\tif (Songs.players.length <= 0) { Songs.players = \[song.player\]; }|\t\ttrace("[gen] players");\n&|' source/states/PlayState.hx
+sed -i 's|^\(\t*\)var strumCharacter:Character = stage.getCharacterById(song.strums\[i\].characters\[0\]);|&\n\1trace("[gen] character " + song.strums[i].characters[0] + " found: " + (strumCharacter != null));|' source/states/PlayState.hx
+sed -i 's|^\t\t// Loading Events|\t\ttrace("[gen] events");\n&|' source/states/PlayState.hx
+sed -i "s|^\t\tscripts.call('preload');|\t\ttrace(\"[gen] preload scripts\");\n&|" source/states/PlayState.hx
+sed -i 's|^\t\tsongGenerated = true;|\t\ttrace("[gen] song generated");\n&|' source/states/PlayState.hx
