@@ -55,7 +55,7 @@ class AndroidStorage
 		var overwrite:Bool = !(FileSystem.exists(stampFile) && File.getContent(stampFile) == BUILD);
 		var count:Int = 0;
 
-		for (name => lib in LimeAssets.libraries)
+		@:privateAccess for (name => lib in LimeAssets.libraries)
 		{
 			var ids:Array<String> = lib.list(null);
 			if (ids == null) continue;
