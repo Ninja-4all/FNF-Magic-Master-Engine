@@ -100,3 +100,45 @@ sed -i '0,/^\toverride function create() {/s//\toverride function create() {\n\t
 sed -i 's/^\toverride public function create() {/\toverride public function create() {\n\t\ttrace("[PlayState] create start");/' source/states/PlayState.hx
 
 sed -i 's/Paths.image("LOGO")/Paths.image("logo")/' source/states/MainMenuState.hx
+
+cat > source/objects/scripts/ScriptInterp.hx <<'EOF'
+package objects.scripts;
+
+class ScriptInterp extends hscript.Interp
+{
+	public var scriptObject:Dynamic = null;
+
+	override function resolve(id:String):Dynamic
+	{
+		var l = locals.get(id);
+		if (l != null) return l.r;
+		if (variables.exists(id)) return variables.get(id);
+
+		if (scriptObject != null)
+		{
+			var v:Dynamic = Reflect.getProperty(scriptObject, id);
+			if (v != null) return v;
+		}
+
+		return super.resolve(id);
+	}
+
+	public static function processImports(interp:hscript.Interp, script:String):String
+	{
+		var re = ~/^[ \t]*import[ \t]+([A-Za-z0-9_\.]+)[ \t\r]*;[ \t\r]*$/gm;
+		return re.map(script, function(r:EReg):String
+		{
+			var path:String = r.matched(1);
+			var short:String = path.substr(path.lastIndexOf(".") + 1);
+			var cls:Dynamic = Type.resolveClass(path);
+			if (cls == null) cls = Type.resolveEnum(path);
+			if (cls != null) interp.variables.set(short, cls);
+			return "";
+		});
+	}
+}
+EOF
+
+sed -i 's/this\.program = parser\.parseString(script);/this.program = parser.parseString(objects.scripts.ScriptInterp.processImports(interp, script));/' source/objects/scripts/Script.hx
+sed -i 's/return __parentObj;/return interp.scriptObject;/; s/return __parentObj = _parent;/return interp.scriptObject = _parent;/' source/objects/scripts/Script.hx
+sed -i 's/new hscript\.Interp()/new objects.scripts.ScriptInterp()/' source/objects/scripts/Script.hx
