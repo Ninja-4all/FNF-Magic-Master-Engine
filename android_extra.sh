@@ -153,3 +153,25 @@ sed -i 's|^\(\t*\)var strumCharacter:Character = stage.getCharacterById(song.str
 sed -i 's|^\t\t// Loading Events|\t\ttrace("[gen] events");\n&|' source/states/PlayState.hx
 sed -i "s|^\t\tscripts.call('preload');|\t\ttrace(\"[gen] preload scripts\");\n&|" source/states/PlayState.hx
 sed -i 's|^\t\tsongGenerated = true;|\t\ttrace("[gen] song generated");\n&|' source/states/PlayState.hx
+cat > /tmp/modfile.txt <<'EOF'
+	public static function modFile(modPath:String, file:String):String
+	{
+		var path:String = modPath + "/assets/" + file;
+		#if sys
+		if (FileSystem.exists(path)) return path;
+		var alts:Array<String> = [];
+		if (StringTools.startsWith(file, "data/")) alts.push(file.substr(5));
+		if (StringTools.startsWith(file, "shared/images/")) alts.push(file.substr(14));
+		if (StringTools.startsWith(file, "shared/data/")) alts.push(file.substr(12));
+		for (a in alts)
+		{
+			var p:String = modPath + "/assets/" + a;
+			if (FileSystem.exists(p)) return p;
+		}
+		#end
+		return path;
+	}
+
+EOF
+perl -0pi -e 'BEGIN{local $/; open F,"<","/tmp/modfile.txt"; $f=<F>; close F} s/(\tinline static function getForcedPath)/$f$1/' source/utils/Paths.hx
+perl -0pi -e 's/path = \x27\$\{mod\.path\}\/assets\/\$file\x27;/path = modFile(mod.path, file);/g' source/utils/Paths.hx
