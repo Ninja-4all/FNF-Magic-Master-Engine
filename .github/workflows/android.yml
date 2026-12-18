@@ -4,11 +4,19 @@ on: workflow_dispatch
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fork
+
       - uses: actions/checkout@v4
         with:
           repository: Yirius125/FNF-Magic-Master-Engine
           ref: 91f608eec55d1b3c7e28af46d031b6b43915cfef
+          path: engine
 
       - uses: krdlab/setup-haxe@v1
         with:
@@ -212,6 +220,17 @@ jobs:
           perl -0pi -e 's/if \(!FileSystem\.exists\("\.\/crash\/"\)\)\s*FileSystem\.createDirectory\("\.\/crash\/"\);\s*File\.saveContent\(path, errMsg \+ "\\n"\);/try { if (!FileSystem.exists(".\/crash\/")) FileSystem.createDirectory(".\/crash\/"); File.saveContent(path, errMsg + "\\n"); } catch (ex:Dynamic) {}/' source/Main.hx
           sed -i 's/^\(\s*\)Application\.current\.window\.alert(errMsg, "Error!");/\1try { Application.current.window.alert(errMsg, "Error!"); } catch (ex:Dynamic) {}/' source/Main.hx
 
+          # --- progress markers (written to log.txt) so a crash can be located ----
+          sed -i -E 's/^(\s*)(PreSettings\.init\(\);|Controls\.init\(\);|ModSupport\.reload_mods\(\);|PlayerSettings\.init\(\);|PreSettings\.loadSettings\(\);|LangSupport\.init\(\);|Skins\.init\(\);)/\1trace("[reload] \2"); \2/' source/MagicStuff.hx
+          sed -i -E 's/^(\s*)for\(s in ModSupport\.modDataScripts\)\{s\.exFunction\("(load|onLoaded)"\);\}/\1trace("[reload] modData \2"); for(s in ModSupport.modDataScripts){s.exFunction("\2");}/' source/MagicStuff.hx
+          sed -i -E 's/^(\s*)nScript\.exScript\((.*)\);$/\1trace("[mod script] " + nScript.Name); nScript.exScript(\2); trace("[mod script] done " + nScript.Name);/' source/ModSupport.hx
+          sed -i -E 's/^(\s*)loadScript\(script\);/\1trace("[script] " + Name + " parse"); loadScript(script); trace("[script] " + Name + " run");/' source/Script.hx
+          sed -i -E 's/^(\s*)var FUNCT = interp\.variables\.get\(name\);/&\n\1trace("[call] " + Name + "." + name);/' source/Script.hx
+          sed -i 's/^\toverride function create(){$/&\n\t\ttrace("[state] " + Type.getClassName(Type.getClass(this)));/' source/states/MusicBeatState.hx
+
+      - name: Extra fixes (android_old_extra.sh in your fork, if present)
+        run: if [ -f ../fork/android_old_extra.sh ]; then bash ../fork/android_old_extra.sh; fi
+
       - name: Configure Android
         run: |
           haxelib run lime setup -alias -y
@@ -227,4 +246,4 @@ jobs:
         if: always()
         with:
           name: android-build
-          path: export/release/android/bin/app/build/outputs/apk/
+          path: engine/export/release/android/bin/app/build/outputs/apk/
