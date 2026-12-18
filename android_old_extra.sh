@@ -20,3 +20,9 @@ new = ("#if android\n"
 s = s[:a] + new + s[b:]
 open(p, 'w', encoding='utf8').write(s)
 PY
+
+# less log spam, plus memory and image-size markers
+sed -i 's/^\(\s*\)trace("\[call\] " + Name + "\." + name);/\1if (name != "update") trace("[call] " + Name + "." + name);/' source/Script.hx
+sed -i 's|^\(\tpublic static var directory:String = "";\)|\1\n\tpublic static var memFrames:Int = 0;|' source/AndroidStorage.hx
+sed -i 's|^\(\t*\)extractAssets(base);|&\n\1openfl.Lib.current.stage.addEventListener(openfl.events.Event.ENTER_FRAME, function(_) { memFrames++; if (memFrames % 120 == 0) log("[mem] " + Std.int(cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_USAGE) / 1048576) + " MB used, " + Std.int(cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_RESERVED) / 1048576) + " MB reserved"); });|' source/AndroidStorage.hx
+sed -i 's|^\(\t\tgraphic.persist = true;\)|\t\ttrace("[img] " + file + " " + graphic.width + "x" + graphic.height);\n&|' source/SavedFiles.hx
