@@ -6,6 +6,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          repository: Yirius125/FNF-Magic-Master-Engine
+          ref: 91f608eec55d1b3c7e28af46d031b6b43915cfef
 
       - uses: krdlab/setup-haxe@v1
         with:
@@ -29,36 +32,23 @@ jobs:
           haxelib install flixel 5.6.1
           haxelib install flixel-addons 3.2.2
           haxelib install flixel-ui 2.5.0
+          haxelib install hscript 2.5.0
           haxelib install newgrounds 1.1.5
-          haxelib install haxeui-core
-          haxelib install haxeui-flixel
-          haxelib install hxCodec 2.5.1
           haxelib install hxcpp
           haxelib list
-
-      - name: Pick an hscript that has scriptObject
-        run: |
-          has() { grep -rq "scriptObject" "$(haxelib libpath hscript | head -1)" 2>/dev/null; }
-          found=0
-          for v in 2.6.0 2.5.1 2.5.0 2.4.0 2.3.0; do
-            if haxelib install hscript $v --always >/dev/null 2>&1 && haxelib set hscript $v >/dev/null 2>&1 && has; then echo "hscript $v has scriptObject"; found=1; break; fi
-          done
-          if [ $found = 0 ]; then
-            for repo in HaxeFoundation/hscript FNF-CNE-Devs/hscript-improved FunkinCrew/hscript crowplexus/hscript-iris; do
-              if haxelib git hscript https://github.com/$repo >/dev/null 2>&1 && has; then echo "$repo has scriptObject"; found=1; break; fi
-            done
-          fi
-          if [ $found = 0 ]; then
-            echo "No hscript with scriptObject found: patching Script.hx instead"
-            sed -i 's/return interp\.scriptObject;/return __parentObj;/; s/return interp\.scriptObject = _parent;/return __parentObj = _parent;/; s/^    public var source:String = "";/    public var source:String = "";\n    var __parentObj:Dynamic;/' source/objects/scripts/Script.hx
-          fi
-          haxelib list | grep hscript || true
 
       - name: Patch source for Android
         run: |
           set -e
-          sed -i 's|<haxelib name="newgrounds"/>|<haxelib name="newgrounds" unless="android"/>|' Project.xml
 
+          # --- project settings -------------------------------------------------
+          mkdir -p example_mods
+          echo "mods" > example_mods/readme.txt
+          sed -i 's|<haxelib name="newgrounds"/>|<haxelib name="newgrounds" unless="android"/>|' Project.xml
+          sed -i 's|<haxelib name="hxCodec" />|<haxelib name="hxCodec" unless="android" />|' Project.xml
+          sed -i 's|</project>|\t<haxedef name="HXCPP_CATCH_SEGV" />\n\t<haxedef name="HXCPP_STACK_TRACE" />\n\t<haxedef name="HXCPP_STACK_LINE" />\n</project>|' Project.xml
+
+          # --- online services that do not exist on phones ------------------------
           cat > source/NGio.hx <<'EOF'
           package;
 
@@ -95,38 +85,59 @@ jobs:
 
           grep -rl "import io.newgrounds.NG;" source --include=*.hx | xargs -r sed -i '/^import io\.newgrounds\.NG;/d'
 
-          git mv source/substates/ResultSubstate.hx source/substates/ResultSubState.hx || mv source/substates/ResultSubstate.hx source/substates/ResultSubState.hx
+          cat > source/Discord.hx <<'EOF'
+          package;
 
-          rm -f source/lime/_internal/backend/native/NativeWindow.hx
-          sed -i -E 's/^(\s*)Windows\.(resetBorderColor|resetIcon)\(\);/\1#if windows Windows.\2(); #end/' source/utils/Magic.hx
-
-          cat > source/utils/Discord.hx <<'EOF'
-          package utils;
-
-          class Discord
+          class DiscordClient
           {
           	public function new():Void {}
-          	public static function init():Void {}
+          	public static function initialize():Void {}
           	public static function shutdown():Void {}
-          	public static function change(details:String, state:Null<String>, ?small_image:String, ?has_start:Bool, ?end_time:Float):Void {}
+          	public static function changePresence(details:String, state:Null<String>, ?smallImageKey:String, ?hasStartTimestamp:Bool, ?endTimestamp:Float):Void {}
           }
           EOF
 
+          # video playback is not used by the game code (only imported)
+          sed -i '/^import hxcodec\.flixel\./d' source/states/PlayState.hx
+
+          # --- file access was only imported on Windows/desktop -------------------
           grep -rl "^#if windows" source --include=*.hx | xargs -r perl -0pi -e 's/#if windows\n(import sys\.)/#if sys\n$1/g'
           grep -rl "#if (desktop && sys)" source --include=*.hx | xargs -r sed -i 's/#if (desktop && sys)/#if sys/g'
           grep -rl "#if desktop" source --include=*.hx | xargs -r sed -i 's/#if desktop/#if (desktop || mobile)/g'
 
+          # --- Android is case sensitive ------------------------------------------
+          sed -i "s/Paths.image('LOGO')/Paths.image('logo')/" source/states/TitleState.hx
+
+          # --- Flixel override uses a type that Flixel 5.6.1 does not have --------
           sed -i 's/Hash<TexturePackerAtlasFrame>/haxe.DynamicAccess<TexturePackerAtlasFrame>/' source/flixel/graphics/frames/FlxAtlasFrames.hx
 
-          cat > source/utils/AndroidStorage.hx <<'EOF'
-          package utils;
+          # --- phone storage: mods folder, first-run copy of the game files -------
+          cat > source/AndroidStorage.hx <<'EOF'
+          package;
 
+          import haxe.io.Path;
+          import lime.utils.Assets as LimeAssets;
           import sys.FileSystem;
           import sys.io.File;
 
           class AndroidStorage
           {
+          	public static inline var BUILD:String = "__STAMP__";
           	public static var directory:String = "";
+
+          	public static function log(msg:String):Void
+          	{
+          		#if android
+          		if (directory == "") return;
+          		try
+          		{
+          			var f = File.append(directory + "/log.txt", false);
+          			f.writeString(msg + "\n");
+          			f.close();
+          		}
+          		catch (e:Dynamic) {}
+          		#end
+          	}
 
           	public static function init():Void
           	{
@@ -138,6 +149,9 @@ jobs:
           			if (!FileSystem.exists(base + "/mods/put_mods_here.txt")) File.saveContent(base + "/mods/put_mods_here.txt", "Put each mod folder inside this folder.");
           			Sys.setCwd(base);
           			directory = base;
+          			File.saveContent(base + "/log.txt", "log started\n");
+          			haxe.Log.trace = function(v:Dynamic, ?infos:haxe.PosInfos) { log((infos != null ? infos.fileName + ":" + infos.lineNumber + ": " : "") + Std.string(v)); };
+          			extractAssets(base);
           		}
           		catch (e:Dynamic)
           		{
@@ -145,20 +159,58 @@ jobs:
           		}
           		#end
           	}
+
+          	#if android
+          	static function extractAssets(base:String):Void
+          	{
+          		var stampFile:String = base + "/assets_stamp.txt";
+          		var overwrite:Bool = !(FileSystem.exists(stampFile) && File.getContent(stampFile) == BUILD);
+          		var count:Int = 0;
+
+          		@:privateAccess for (name => lib in LimeAssets.libraries)
+          		{
+          			var ids:Array<String> = lib.list(null);
+          			if (ids == null) continue;
+
+          			for (id in ids)
+          			{
+          				if (!StringTools.startsWith(id, "assets/")) continue;
+
+          				var target:String = base + "/" + id;
+          				try
+          				{
+          					if (!overwrite && FileSystem.exists(target)) continue;
+
+          					var bytes = lib.getBytes(id);
+          					if (bytes == null) continue;
+
+          					var dir:String = Path.directory(target);
+          					if (!FileSystem.exists(dir)) FileSystem.createDirectory(dir);
+
+          					File.saveBytes(target, bytes);
+          					count++;
+          					if (count % 200 == 0) log("[extract] " + count + " files");
+          				}
+          				catch (e:Dynamic)
+          				{
+          					log("[extract] skipped " + id + ": " + e);
+          				}
+          			}
+          		}
+
+          		File.saveContent(stampFile, BUILD);
+          		log("[extract] done: " + count + " files");
+          	}
+          	#end
           }
           EOF
+          sed -i "s/__STAMP__/$(date +%s)/" source/AndroidStorage.hx
 
-          sed -i '0,/^\(\s*\)super();/s//\1super();\n\1#if android utils.AndroidStorage.init(); #end/' source/Main.hx
+          sed -i '0,/^\(\s*\)super();/s//\1super();\n\1#if android AndroidStorage.init(); #end/' source/Main.hx
 
-          sed -i "s/Paths.image('LOGO')/Paths.image('logo')/" source/states/TitleState.hx
-
-          sed -i 's|</project>|\t<haxedef name="HXCPP_CATCH_SEGV" />\n\t<haxedef name="HXCPP_STACK_TRACE" />\n\t<haxedef name="HXCPP_STACK_LINE" />\n</project>|' Project.xml
-
+          # --- crash handler must never crash by itself ---------------------------
           perl -0pi -e 's/if \(!FileSystem\.exists\("\.\/crash\/"\)\)\s*FileSystem\.createDirectory\("\.\/crash\/"\);\s*File\.saveContent\(path, errMsg \+ "\\n"\);/try { if (!FileSystem.exists(".\/crash\/")) FileSystem.createDirectory(".\/crash\/"); File.saveContent(path, errMsg + "\\n"); } catch (ex:Dynamic) {}/' source/Main.hx
           sed -i 's/^\(\s*\)Application\.current\.window\.alert(errMsg, "Error!");/\1try { Application.current.window.alert(errMsg, "Error!"); } catch (ex:Dynamic) {}/' source/Main.hx
-
-      - name: Extra fixes (android_extra.sh, if present)
-        run: if [ -f android_extra.sh ]; then bash android_extra.sh; fi
 
       - name: Configure Android
         run: |
